@@ -1,0 +1,10 @@
+/.gradle/
+/local.properties
+/.idea/
+/build/
+/app/build/
+*.iml
+.venv/
+__pycache__/
+*.pyc
+/backend/insecurebank_demo.sqlite3
