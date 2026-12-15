@@ -1,24 +1,3 @@
 package com.anup.insecurebank;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-public final class ReportExporter {
-    private ReportExporter() {}
-    public static String toJson(ScanReport r) throws Exception {
-        JSONObject root = new JSONObject(); root.put("file", r.fileName); root.put("package", r.packageName);
-        root.put("version", r.versionName); root.put("versionCode", r.versionCode);
-        JSONArray list = new JSONArray();
-        for (Finding f : r.findings) { JSONObject o = new JSONObject(); o.put("severity", f.severity); o.put("title", f.title); o.put("details", f.detail); o.put("recommendation", f.recommendation); list.put(o); }
-        root.put("findings", list); return root.toString(2);
-    }
-    public static String toText(ScanReport r) {
-        StringBuilder b = new StringBuilder("InsecureBank APK Security Report\n\nFile: ").append(r.fileName)
-                .append("\nPackage: ").append(r.packageName).append("\nVersion: ").append(r.versionName)
-                .append("\n\nFindings: ").append(r.findings.size()).append(" (High: ").append(r.count("HIGH"))
-                .append(", Medium: ").append(r.count("MEDIUM")).append(", Low: ").append(r.count("LOW")).append(")\n\n");
-        for (Finding f : r.findings) b.append("[").append(f.severity).append("] ").append(f.title).append("\n")
-                .append(f.detail).append("\nRecommendation: ").append(f.recommendation).append("\n\n");
-        b.append("Note: Static analysis is heuristic and cannot prove an application secure."); return b.toString();
-    }
-}
+import org.json.*;
+public final class ReportExporter {private ReportExporter(){}public static String json(ScanReport r)throws Exception{JSONObject o=new JSONObject();o.put("file",r.fileName);o.put("package",r.packageName);o.put("version",r.versionName);JSONArray a=new JSONArray();for(Finding f:r.findings){JSONObject x=new JSONObject();x.put("severity",f.severity);x.put("title",f.title);x.put("details",f.detail);x.put("recommendation",f.recommendation);a.put(x);}o.put("findings",a);return o.toString(2);}public static String text(ScanReport r){StringBuilder b=new StringBuilder("InsecureBank APK Security Report\nFile: ").append(r.fileName).append("\nPackage: ").append(r.packageName).append("\nVersion: ").append(r.versionName).append("\nFindings: ").append(r.findings.size()).append("\n\n");for(Finding f:r.findings)b.append("[").append(f.severity).append("] ").append(f.title).append("\n").append(f.detail).append("\nRecommendation: ").append(f.recommendation).append("\n\n");return b.append("Static analysis is heuristic; verify findings manually.").toString();}}
