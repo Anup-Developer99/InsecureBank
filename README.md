@@ -2,7 +2,7 @@
 
 **A deliberately vulnerable Android banking-style training app. Not a real bank.**
 
-InsecureBankv2 is a Java Android demo paired with a local Flask API. It uses fictional accounts and balances so students can learn how to identify insecure Android and API design patterns in an isolated lab.
+InsecureBankv2 is a Java Android demo paired with a local Flask API. It uses fictional accounts and balances so students can learn to identify insecure Android and API design patterns in an isolated lab.
 
 ## Features
 
@@ -11,7 +11,8 @@ InsecureBankv2 is a Java Android demo paired with a local Flask API. It uses fic
 - Local Flask + SQLite backend
 - Local-only WebView exercise with JavaScript enabled
 - Exported harmless broadcast receiver for component inspection
-- Deliberately weak storage and API authorization examples, documented below
+- Windows 11 desktop controller to start and stop the local training API
+- Android APK and Windows installer built by GitHub Actions
 
 ## Demo accounts
 
@@ -20,26 +21,23 @@ InsecureBankv2 is a Java Android demo paired with a local Flask API. It uses fic
 | student | 1234 | ₹25,000 |
 | analyst | 0000 | ₹42,000 |
 
-Never reuse real credentials. All data is fictional and stored in a local SQLite file.
+Never reuse real credentials. All data is fictional and stored in a local SQLite database.
 
-## Requirements
+## Android requirements
 
 - Android Studio with JDK 17
-- Android SDK Platform 37 and Build Tools 36+
-- Gradle 9.6 / Android Gradle Plugin 9.5.0
-- Python 3.10+ and pip
+- Android SDK Platform 37 and Build Tools 36.0.0
+- Android Gradle Plugin 9.5.0
+- Gradle 9.6.0
 
-The project uses Java 17, AGP 9.5.0, and Gradle 9.6. Official compatibility details:
-https://developer.android.com/build/releases/about-agp
-
-## Run the backend
+## Run the backend from source
 
 From the repository root:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r backend/requirements.txt
+python -m pip install -r backend/requirements.txt
 python backend/server.py
 ```
 
@@ -57,6 +55,29 @@ The API listens on **127.0.0.1:5000** only. Verify:
 For a physical Android device connected by USB, keep the backend bound to loopback and run:
 `adb reverse tcp:5000 tcp:5000`
 Then change the `API` constant in `MainActivity.java` to `http://127.0.0.1:5000`, rebuild, and install. Do not expose this training API to the public internet.
+
+## Windows 11 installer
+
+GitHub Actions builds a Windows 11 x64 installer named:
+
+`InsecureBankv2-Windows11-Setup.exe`
+
+The installer packages a small desktop controller for the **local training API**. It is not a native Windows version of the Android banking interface. The controller can start/stop the Flask API and open its health check. It does not require a separate Python installation.
+
+- Install for the current Windows user; administrator access is not required.
+- The server binds only to `127.0.0.1` on port `5000`.
+- The SQLite demo database is stored under the current user's `%LOCALAPPDATA%\InsecureBankv2` folder.
+- If port 5000 is already in use, close the other local server or stop it before starting this one.
+- Uninstalling the controller does not automatically delete the demo database in LocalAppData.
+
+## Get build files
+
+1. Open the repository's **Actions** tab.
+2. Open the latest successful **InsecureBankv2 build and verification** run.
+3. Download `InsecureBankv2-Android-debug` for the Android debug APK.
+4. Download `InsecureBankv2-Windows11-Installer` for the Windows installer.
+
+Artifacts are temporary CI outputs, not signed public releases. A debug APK is for testing only.
 
 ## Security lab map
 
@@ -80,8 +101,8 @@ Then change the `API` constant in `MainActivity.java` to `http://127.0.0.1:5000`
 
 ## Reset demo data
 
-Stop the backend, delete `backend/insecurebank_demo.sqlite3`, and start the server again. It recreates the two sample accounts.
+Stop the backend, then remove `backend/insecurebank_demo.sqlite3` when using the source version. The Windows packaged version stores its database under `%LOCALAPPDATA%\InsecureBankv2`. Starting the server again recreates the two sample accounts if the database is absent.
 
 ## Build status
 
-The Java app and local backend source scaffold are committed. An APK has **not** yet been built or device-tested by this repository workflow.
+Builds are produced by the GitHub Actions workflow. Check the latest run before treating any APK or installer as verified.
