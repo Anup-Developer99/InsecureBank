@@ -1,25 +1,88 @@
-name: Android debug build
+name: Android build and backend smoke tests
+
 on:
   push:
-    branches: [insecurebankv2-lab]
+    branches:
+      - insecurebankv2-lab
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  build:
+  android:
+    name: Build Android debug APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android SDK packages
+        run: sdkmanager --install "platforms;android-37" "build-tools;36.0.0" "platform-tools"
+
+      - name: Install Gradle 9.6.0
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
-      - run: gradle --no-daemon :app:assembleDebug
-      - uses: actions/upload-artifact@v4
+
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
           name: InsecureBankv2-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  backend:
+    name: Backend API smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Test health endpoint and demo login
+        run: |
+          python - <<'PY'
+          from backend.server import app, init_db
+
+          init_db()
+          client = app.test_client()
+
+          health = client.get("/api/health")
+          assert health.status_code == 200
+          assert health.get_json()["status"] == "ok"
+
+          valid_login = client.post(
+              "/api/login",
+              json={"username": "student", "pin": "1234"},
+          )
+          assert valid_login.status_code == 200
+          assert valid_login.get_json()["account_id"] == 1
+
+          invalid_login = client.post(
+              "/api/login",
+              json={"username": "student", "pin": "wrong"},
+          )
+          assert invalid_login.status_code == 401
+
+          print("Backend smoke tests passed.")
+          PY
