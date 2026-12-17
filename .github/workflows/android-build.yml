@@ -1,4 +1,4 @@
-name: Android build and backend smoke tests
+name: InsecureBankv2 build and verification
 
 on:
   push:
@@ -11,78 +11,132 @@ permissions:
 
 jobs:
   android:
-    name: Build Android debug APK
+    name: Android debug APK
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Check out lab branch
         uses: actions/checkout@v4
-
+        with:
+          ref: insecurebankv2-lab
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Install required Android SDK packages
+      - name: Install Android SDK Platform 37 and Build Tools 36
         run: sdkmanager --install "platforms;android-37" "build-tools;36.0.0" "platform-tools"
-
-      - name: Install Gradle 9.6.0
+      - name: Set up Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
-
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
-
-      - name: Upload debug APK
+      - name: Build Android debug APK
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+      - name: Verify APK exists
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: InsecureBankv2-debug
+          name: InsecureBankv2-Android-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
 
   backend:
-    name: Backend API smoke tests
+    name: Backend API tests
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Check out lab branch
         uses: actions/checkout@v4
-
+        with:
+          ref: insecurebankv2-lab
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
       - name: Install backend dependencies
         run: python -m pip install -r backend/requirements.txt
-
-      - name: Test health endpoint and demo login
+      - name: Check Python syntax
+        run: python -m compileall -q backend
+      - name: Test backend endpoints with isolated temporary database
         run: |
           python - <<'PY'
-          from backend.server import app, init_db
+          import os
+          import tempfile
+          from pathlib import Path
 
-          init_db()
-          client = app.test_client()
+          with tempfile.TemporaryDirectory() as temp_dir:
+              os.environ["INSECUREBANK_DB_PATH"] = str(Path(temp_dir) / "test.sqlite3")
+              from backend.server import app, init_db
 
-          health = client.get("/api/health")
-          assert health.status_code == 200
-          assert health.get_json()["status"] == "ok"
-
-          valid_login = client.post(
-              "/api/login",
-              json={"username": "student", "pin": "1234"},
-          )
-          assert valid_login.status_code == 200
-          assert valid_login.get_json()["account_id"] == 1
-
-          invalid_login = client.post(
-              "/api/login",
-              json={"username": "student", "pin": "wrong"},
-          )
-          assert invalid_login.status_code == 401
-
-          print("Backend smoke tests passed.")
+              init_db()
+              client = app.test_client()
+              health = client.get("/api/health")
+              assert health.status_code == 200
+              assert health.get_json()["status"] == "ok"
+              login = client.post("/api/login", json={"username": "student", "pin": "1234"})
+              assert login.status_code == 200
+              assert login.get_json()["account_id"] == 1
+              invalid_login = client.post("/api/login", json={"username": "student", "pin": "wrong"})
+              assert invalid_login.status_code == 401
+              account = client.get("/api/accounts/1")
+              assert account.status_code == 200
+              assert account.get_json()["balance"] == 25000
+              transfer = client.post("/api/transfer", json={
+                  "from_id": 1, "to_username": "analyst", "amount": 100, "pin": "1234"
+              })
+              assert transfer.status_code == 200
+              history = client.get("/api/transactions/1")
+              assert history.status_code == 200
+              assert len(history.get_json()["transactions"]) >= 2
+              pin_change = client.post("/api/change-pin", json={
+                  "account_id": 1, "new_pin": "5678"
+              })
+              assert pin_change.status_code == 200
+              print("All backend smoke tests passed.")
           PY
+
+  windows:
+    name: Windows 11 desktop installer
+    runs-on: windows-latest
+    steps:
+      - name: Check out lab branch
+        uses: actions/checkout@v4
+        with:
+          ref: insecurebankv2-lab
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements.txt pyinstaller
+      - name: Check Python syntax
+        run: python -m compileall -q backend
+      - name: Package Windows desktop controller
+        run: >
+          python -m PyInstaller --noconfirm --clean --onefile --windowed
+          --name InsecureBankv2-Windows --paths .
+          --collect-all flask --collect-all werkzeug
+          backend/windows_launcher.py
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build Windows 11 installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $compiler)) { throw "Inno Setup compiler not found: $compiler" }
+          & $compiler windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "dist\InsecureBankv2-Windows11-Setup.exe")) {
+            throw "Windows installer output was not created"
+          }
+      - name: Upload Windows 11 installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: InsecureBankv2-Windows11-Installer
+          path: dist/InsecureBankv2-Windows11-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
