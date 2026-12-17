@@ -1,15 +1,35 @@
-"""InsecureBankv2 local-only training API. Uses fictional accounts and data."""
-from flask import Flask, jsonify, request
+"InsecureBankv2 local-only training API. Uses fictional accounts and data."
+import os
 import sqlite3
+import sys
 from pathlib import Path
 
+from flask import Flask, jsonify, request
+
 app = Flask(__name__)
-DB = Path(__file__).with_name("insecurebank_demo.sqlite3")
+
+
+def database_path() -> Path:
+    override = os.environ.get("INSECUREBANK_DB_PATH")
+    if override:
+        path = Path(override).expanduser()
+    elif getattr(sys, "frozen", False):
+        root = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "InsecureBankv2"
+        path = root / "insecurebank_demo.sqlite3"
+    else:
+        path = Path(__file__).with_name("insecurebank_demo.sqlite3")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+DB = database_path()
+
 
 def connect():
     db = sqlite3.connect(DB)
     db.row_factory = sqlite3.Row
     return db
+
 
 def init_db():
     with connect() as db:
@@ -26,9 +46,11 @@ def init_db():
             db.executemany("INSERT INTO transactions(account_id,details) VALUES(?,?)", [
                 (1, "Welcome credit +₹25,000"), (2, "Welcome credit +₹42,000")])
 
+
 @app.get("/api/health")
 def health():
     return jsonify(status="ok", purpose="local security training only")
+
 
 @app.post("/api/login")
 def login():
@@ -40,6 +62,7 @@ def login():
         return jsonify(error="Invalid demo credentials"), 401
     return jsonify(account_id=row["id"], name=row["name"])
 
+
 @app.get("/api/accounts/<int:account_id>")
 def account(account_id):
     # LAB FINDING: object lookup has no session/ownership check (read-only IDOR exercise).
@@ -49,6 +72,7 @@ def account(account_id):
     if not row:
         return jsonify(error="Account not found"), 404
     return jsonify(dict(row))
+
 
 @app.post("/api/transfer")
 def transfer():
@@ -75,9 +99,9 @@ def transfer():
                    (source_id, f"Transfer -₹{amount} to {target['username']}"))
         db.execute("INSERT INTO transactions(account_id,details) VALUES(?,?)",
                    (target["id"], f"Transfer +₹{amount} from {source['username']}"))
-    # LAB FINDING: no rate limiting or strong session-based authorization; synthetic accounts only.
     app.logger.info("Demo transfer processed for account_id=%s amount=%s", source_id, amount)
     return jsonify(message="Demo transfer successful")
+
 
 @app.post("/api/change-pin")
 def change_pin():
@@ -92,15 +116,15 @@ def change_pin():
             return jsonify(error="Account not found"), 404
     return jsonify(message="Demo PIN updated")
 
+
 @app.get("/api/transactions/<int:account_id>")
 def transactions(account_id):
-    # LAB FINDING: transaction history is readable by numeric account ID without login.
     with connect() as db:
         rows = db.execute("SELECT details FROM transactions WHERE account_id=? ORDER BY id DESC LIMIT 20",
                           (account_id,)).fetchall()
     return jsonify(transactions=[r["details"] for r in rows])
 
+
 if __name__ == "__main__":
     init_db()
-    # Loopback only: Android Emulator reaches this host using 10.0.2.2.
     app.run(host="127.0.0.1", port=5000, debug=False)
